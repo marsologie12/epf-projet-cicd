@@ -10,7 +10,29 @@ groups:
           summary: "L'application {{ $labels.instance }} ne répond plus"
           runbook: "Vérifier `docker compose ps` et `docker compose logs app` ; redémarrer le service ; si récidive, rollback de la dernière version."
 
-      # À compléter pendant le TP :
-      # - HighErrorRate  : taux de 5xx > 5 % pendant 1 min (severity: warning)
-      # - HighLatency    : p95 > 1 s pendant 1 min (severity: warning)
-      # - HighMemory     : process_resident_memory_bytes > 200 Mo pendant 5 min (severity: info)
+      - alert: HighErrorRate
+        expr: (sum(rate(http_requests_total{job="epf-app",status=~"5.."}[1m])) / sum(rate(http_requests_total{job="epf-app"}[1m]))) * 100 > 5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Taux d'erreur 5xx élevé ({{ $value | printf \"%.1f\" }}%) sur epf-app"
+          runbook: "Consulter `docker compose logs app` pour identifier les stacktraces d'erreur et vérifier l'état des dépendances (base de données, API externes)."
+
+      - alert: HighLatency
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="epf-app"}[1m]))) > 1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Latence p95 élevée ({{ $value | printf \"%.2f\" }}s) sur epf-app"
+          runbook: "Inspecter les routes les plus lentes dans Grafana et vérifier la charge CPU/I/O ou les requêtes bloquantes dans les logs de l'application."
+
+      - alert: HighMemory
+        expr: process_resident_memory_bytes{job="epf-app"} > 200 * 1024 * 1024
+        for: 5m
+        labels:
+          severity: info
+        annotations:
+          summary: "Consommation mémoire élevée (> 200 Mo) sur {{ $labels.instance }}"
+          runbook: "Surveiller la courbe RSS dans Grafana pour détecter une éventuelle fuite mémoire et planifier un redémarrage du conteneur `app` si la hausse continue."
