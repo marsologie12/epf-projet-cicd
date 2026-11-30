@@ -1,0 +1,34 @@
+# Copiez ce fichier en alertmanager.yml (ignoré par Git) et renseignez votre webhook Discord.
+global:
+  resolve_timeout: 1m
+
+route:
+  receiver: discord
+  group_by: [alertname, job]
+  group_wait: 15s
+  group_interval: 1m
+  repeat_interval: 2h
+  routes:
+    - matchers:
+        - severity = info
+      receiver: 'null'
+    - matchers:
+        - severity = critical
+      receiver: discord
+      repeat_interval: 30m
+
+receivers:
+  - name: discord
+    discord_configs:
+      - webhook_url: https://discord.com/api/webhooks/1574341714523721839/qMydTZ6s9JXBLyhOZfenUigMLadrBdlX7OVnrc7pySw-Da97THTz9I8291szAqpfgULJ
+        send_resolved: true
+        title: '{{ .Status | toUpper }} — {{ .CommonLabels.alertname }}'
+        message: '{{ range .Alerts }}{{ .Annotations.summary }}{{ if .Annotations.runbook }} — Runbook : {{ .Annotations.runbook }}{{ end }}{{ "\n" }}{{ end }}'
+
+  - name: 'null'
+
+inhibit_rules:
+  # Si l'application est down, inutile d'alerter aussi sur la latence ou les erreurs
+  - source_matchers: [alertname = AppDown]
+    target_matchers: [severity = warning]
+    equal: [job]
