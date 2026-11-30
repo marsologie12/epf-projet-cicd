@@ -1,0 +1,16 @@
+groups:
+  - name: epf-app
+    rules:
+      - alert: AppDown
+        expr: up{job="epf-app"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "L'application {{ $labels.instance }} ne répond plus"
+          runbook: "Vérifier `docker compose ps` et `docker compose logs app` ; redémarrer le service ; si récidive, rollback de la dernière version."
+
+      # À compléter pendant le TP :
+      # - HighErrorRate  : taux de 5xx > 5 % pendant 1 min (severity: warning)
+      # - HighLatency    : p95 > 1 s pendant 1 min (severity: warning)
+      # - HighMemory     : process_resident_memory_bytes > 200 Mo pendant 5 min (severity: info)
