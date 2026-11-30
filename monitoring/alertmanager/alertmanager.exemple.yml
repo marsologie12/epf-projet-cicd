@@ -20,7 +20,7 @@ route:
 receivers:
   - name: discord
     discord_configs:
-      - webhook_url: https://discord.com/api/webhooks/1574341714523721839/qMydTZ6s9JXBLyhOZfenUigMLadrBdlX7OVnrc7pySw-Da97THTz9I8291szAqpfgULJ
+      - webhook_url: url
         send_resolved: true
         title: '{{ .Status | toUpper }} — {{ .CommonLabels.alertname }}'
         message: '{{ range .Alerts }}{{ .Annotations.summary }}{{ if .Annotations.runbook }} — Runbook : {{ .Annotations.runbook }}{{ end }}{{ "\n" }}{{ end }}'
