@@ -4,7 +4,7 @@
   "tags": ["epf", "cicd"],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "10s",
   "time": { "from": "now-15m", "to": "now" },
   "panels": [
@@ -35,7 +35,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "100 * sum(rate(http_requests_total{job=\"epf-app\",status=~\"5..\"}[1m])) / sum(rate(http_requests_total{job=\"epf-app\"}[1m]))"
+          "expr": "(sum(rate(http_requests_total{job=\"epf-app\",status=~\"5..\"}[1m])) / sum(rate(http_requests_total{job=\"epf-app\"}[1m]))) * 100 or vector(0)"
         }
       ],
       "fieldConfig": {
@@ -49,19 +49,79 @@
       "options": { "colorMode": "value", "graphMode": "area" }
     },
     {
-      "id": 3,
+      "id": 6,
+      "type": "gauge",
+      "title": "CPU machine",
+      "gridPos": { "x": 12, "y": 0, "w": 6, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 - (avg(rate(node_cpu_seconds_total{mode=\"idle\"}[1m])) * 100)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 70 },
+              { "color": "red", "value": 90 }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
       "type": "timeseries",
       "title": "Trafic (req/s)",
-      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 5 },
+      "gridPos": { "x": 18, "y": 0, "w": 6, "h": 5 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "targets": [{ "refId": "A", "expr": "sum by (route) (rate(http_requests_total{job=\"epf-app\"}[1m]))", "legendFormat": "{{route}}" }],
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(http_requests_total{job=\"epf-app\"}[1m]))",
+          "legendFormat": "Total req/s"
+        }
+      ],
       "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Trafic par route",
+      "gridPos": { "x": 0, "y": 5, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (route) (rate(http_requests_total{job=\"epf-app\"}[1m]))",
+          "legendFormat": "{{route}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "fillOpacity": 25,
+            "stacking": { "mode": "normal", "group": "A" }
+          }
+        },
+        "overrides": []
+      }
     },
     {
       "id": 4,
       "type": "timeseries",
       "title": "Latence p50 / p95 / p99",
-      "gridPos": { "x": 0, "y": 5, "w": 12, "h": 8 },
+      "gridPos": { "x": 12, "y": 5, "w": 12, "h": 8 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
         { "refId": "A", "expr": "histogram_quantile(0.50, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"epf-app\"}[1m])))", "legendFormat": "p50" },
@@ -81,10 +141,11 @@
       "id": 5,
       "type": "timeseries",
       "title": "Mémoire de l'application",
-      "gridPos": { "x": 12, "y": 5, "w": 12, "h": 8 },
+      "gridPos": { "x": 0, "y": 13, "w": 24, "h": 7 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [{ "refId": "A", "expr": "process_resident_memory_bytes{job=\"epf-app\"}", "legendFormat": "RSS" }],
       "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] }
     }
   ]
 }
+
