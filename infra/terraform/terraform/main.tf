@@ -19,36 +19,34 @@ resource "docker_image" "postgres" {
   name = "postgres:16-alpine"
 }
 
-# resource "docker_container" "db" {
-#   name  = "${var.project}-db"
-#   image = docker_image.postgres.image_id
-#
-#   env = [
-#     "POSTGRES_DB=${var.db_name}",
-#     "POSTGRES_USER=${var.db_user}",
-#     "POSTGRES_PASSWORD=${random_password.db.result}",
-#   ]
-#
-#   networks_advanced {
-#     name = docker_network.app.name
-#   }
-#
-#   healthcheck {
-#     test     = ["CMD-SHELL", "pg_isready -U ${var.db_user} -d ${var.db_name}"]
-#     interval = "5s"
-#     timeout  = "3s"
-#     retries  = 5
-#   }
-#
-#   # Décommenter pour protéger la base contre une destruction accidentelle (étape 5 du TP)
-#   # lifecycle {
-#   #   prevent_destroy = true
-#   # }
-# }
+resource "docker_container" "db" {
+  name  = "${var.project}-db"
+  image = docker_image.postgres.image_id
+
+  env = [
+    "POSTGRES_DB=${var.db_name}",
+    "POSTGRES_USER=${var.db_user}",
+    "POSTGRES_PASSWORD=${random_password.db.result}",
+  ]
+
+  networks_advanced {
+    name = docker_network.app.name
+  }
+
+  healthcheck {
+    test     = ["CMD-SHELL", "pg_isready -U ${var.db_user} -d ${var.db_name}"]
+    interval = "5s"
+    timeout  = "3s"
+    retries  = 5
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
 
 locals {
-  # Remplacé temporairement (au lieu de docker_container.db.name) tant que la DB est commentée
-  database_url = "postgres://${var.db_user}:${random_password.db.result}@${var.project}-db:5432/${var.db_name}"
+  database_url = "postgres://${var.db_user}:${random_password.db.result}@${docker_container.db.name}:5432/${var.db_name}"
   web_names    = [for i in range(var.web_count) : "${var.project}-web-${i + 1}"]
 }
 
@@ -94,7 +92,7 @@ resource "docker_container" "web" {
     retries  = 3
   }
 
-  # depends_on = [docker_container.db]
+  depends_on = [docker_container.db]
 }
 
 # ---------- Load balancer ----------
