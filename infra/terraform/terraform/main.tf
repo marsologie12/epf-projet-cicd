@@ -86,6 +86,13 @@ resource "docker_container" "web" {
     name = docker_network.app.name
   }
 
+  healthcheck {
+    test     = ["CMD-SHELL", "wget -qO- http://localhost:3000/health || exit 1"]
+    interval = "5s"
+    timeout  = "3s"
+    retries  = 3
+  }
+
   depends_on = [docker_container.db]
 }
 
