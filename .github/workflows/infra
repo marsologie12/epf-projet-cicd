@@ -1,0 +1,140 @@
+name: Infrastructure Terraform
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'infra/terraform/**'
+      - '.github/workflows/infra.yml'
+  pull_request:
+    paths:
+      - 'infra/terraform/**'
+      - '.github/workflows/infra.yml'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  terraform-check:
+    name: Terraform Check & Security Scan
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.3
+
+      - name: Terraform Init (sans backend)
+        run: terraform init -backend=false
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      - name: Scan IaC Misconfigurations (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: 'config'
+          scan-ref: 'infra/'
+          format: 'table'
+          exit-code: '0'
+          severity: 'MEDIUM,HIGH,CRITICAL'
+
+  plan:
+    name: Terraform Plan (PR)
+    runs-on: ubuntu-latest
+    needs: terraform-check
+    if: github.event_name == 'pull_request'
+    defaults:
+      run:
+        working-directory: infra/terraform
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.3
+          terraform_wrapper: false
+
+      - name: Terraform Init
+        run: terraform init
+
+      - name: Terraform Plan
+        id: plan
+        continue-on-error: true
+        run: |
+          terraform plan -no-color -out=tfplan > plan.txt 2>&1
+          EXIT_CODE=$?
+          echo "exitcode=$EXIT_CODE" >> $GITHUB_OUTPUT
+          cat plan.txt
+
+      - name: Poster le plan en commentaire de PR
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            let plan = fs.readFileSync('infra/terraform/plan.txt', 'utf8');
+
+            // GitHub limite les commentaires à 65 536 caractères
+            if (plan.length > 60000) {
+              plan = plan.substring(0, 60000) + '\n... (plan tronqué)';
+            }
+
+            const status = '${{ steps.plan.outputs.exitcode }}' === '0' ? '✅ Succès' : '❌ Échec';
+            const body = `### 🏗️ Terraform Plan — ${status}
+
+            <details><summary>Afficher le détail du plan</summary>
+
+            \`\`\`hcl
+            ${plan}
+            \`\`\`
+
+            </details>
+
+            *Déclenché par @${{ github.actor }} sur le commit \`${{ github.sha }}\`*`;
+
+            // Met à jour le commentaire s'il existe déjà, sinon en crée un nouveau
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+
+            const botComment = comments.find(c =>
+              c.user.type === 'Bot' && c.body.includes('### 🏗️ Terraform Plan')
+            );
+
+            if (botComment) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: botComment.id,
+                body: body
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body: body
+              });
+            }
+
+      - name: Échouer le job si terraform plan a échoué
+        if: steps.plan.outputs.exitcode != '0'
+        run: exit 1
